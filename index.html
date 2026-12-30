@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+  <title>Зилибоба против сигм</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect x='4' y='4' width='32' height='32' rx='10' fill='%23d9ff5b' stroke='%23162139' stroke-width='4'/%3E%3Ccircle cx='25' cy='16' r='4' fill='white' stroke='%23162139' stroke-width='2'/%3E%3C/svg%3E" />
+  <style>
+    :root { --ink:#162139; --cream:#fff8dc; --lime:#d9ff5b; --coral:#ff5f67; --cyan:#7fe9ff; }
+    * { box-sizing:border-box; }
+    html,body { width:100%; height:100%; margin:0; overflow:hidden; }
+    body { background:#bde8ff; color:var(--ink); font-family:"Trebuchet MS",Arial,sans-serif; touch-action:none; }
+    canvas { position:absolute; inset:0; width:100%; height:100%; }
+    .hud { position:absolute; z-index:3; left:0; right:0; top:0; display:flex; justify-content:space-between; align-items:flex-start; padding:18px 22px; pointer-events:none; }
+    .brand { background:var(--cream); border:3px solid var(--ink); border-radius:14px; padding:8px 13px; box-shadow:4px 4px 0 var(--ink); font-weight:900; }
+    .brand small { display:block; color:#62708d; font-size:10px; letter-spacing:1.4px; }
+    .stats { display:flex; gap:8px; }
+    .pill { min-width:92px; background:var(--cream); border:3px solid var(--ink); border-radius:14px; padding:7px 10px; box-shadow:3px 3px 0 var(--ink); text-align:center; }
+    .pill b { display:block; font-size:20px; line-height:20px; }
+    .pill span { display:block; font-size:9px; letter-spacing:1.2px; font-weight:900; }
+    #pauseBtn { position:absolute; z-index:5; right:22px; bottom:22px; width:54px; height:54px; border:3px solid var(--ink); border-radius:50%; background:var(--lime); box-shadow:4px 4px 0 var(--ink); color:var(--ink); font-size:20px; font-weight:900; pointer-events:auto; }
+    .overlay { position:absolute; z-index:8; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(18,33,57,.20); backdrop-filter:blur(4px); }
+    .overlay.hidden { display:none; }
+    .card { width:min(420px,calc(100% - 36px)); background:var(--cream); border:4px solid var(--ink); border-radius:24px; box-shadow:9px 9px 0 var(--ink); padding:24px; text-align:center; }
+    .card h1 { margin:4px 0 8px; font-size:clamp(34px,8vw,62px); line-height:.88; text-transform:uppercase; transform:rotate(-2deg); }
+    .card p { font-size:15px; line-height:1.35; font-weight:700; }
+    .card button { border:3px solid var(--ink); border-radius:14px; background:var(--lime); box-shadow:5px 5px 0 var(--ink); color:var(--ink); font-weight:900; font-size:18px; padding:13px 22px; cursor:pointer; }
+    .hearts { color:#ff5059; letter-spacing:2px; }
+    .controls { position:absolute; z-index:4; left:18px; bottom:18px; width:116px; height:116px; display:none; }
+    .stick { position:absolute; left:0; bottom:0; width:116px; height:116px; border:3px solid rgba(22,33,57,.65); border-radius:50%; background:rgba(255,248,220,.45); }
+    .knob { position:absolute; width:48px; height:48px; left:34px; top:34px; border:3px solid var(--ink); border-radius:50%; background:var(--lime); box-shadow:3px 3px 0 var(--ink); }
+    .shoot { position:absolute; z-index:4; right:18px; bottom:88px; width:82px; height:82px; border:3px solid var(--ink); border-radius:50%; background:var(--coral); box-shadow:5px 5px 0 var(--ink); color:white; font-size:14px; font-weight:900; display:none; }
+    @media (pointer:coarse), (max-width:760px) { .controls,.shoot { display:block; } .hud { padding:10px; } .brand { font-size:12px; box-shadow:3px 3px 0 var(--ink); } .pill { min-width:70px; box-shadow:2px 2px 0 var(--ink); } #pauseBtn { width:48px; height:48px; bottom:10px; right:10px; } }
+  </style>
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div class="hud">
+    <div class="brand"><small>БОЕВОЙ РАЙОН</small>ЗИЛИБОБА</div>
+    <div class="stats">
+      <div class="pill"><b id="score">0</b><span>СЧЁТ</span></div>
+      <div class="pill"><b id="wave">1</b><span>ВОЛНА</span></div>
+      <div class="pill"><b class="hearts" id="hp">♥♥♥</b><span>ЖИЗНИ</span></div>
+    </div>
+  </div>
+  <button id="pauseBtn" aria-label="Пауза">Ⅱ</button>
+  <div class="controls" id="stick"><div class="stick"></div><div class="knob" id="knob"></div></div>
+  <button class="shoot" id="shootBtn">ЗИЛИ!</button>
+  <div class="overlay" id="overlay">
+    <div class="card">
+      <h1 id="title">Зилибоба<br>против сигм</h1>
+      <p id="desc">Стреляй по иностранным сигмам, собирай очки и переживи все волны!<br>WASD / стрелки — движение · мышь / пробел — огонь</p>
+      <button id="startBtn">НАЧАТЬ БИТВУ</button>
+    </div>
+  </div>
+  <script>
+    const canvas=document.getElementById('game'), ctx=canvas.getContext('2d');
+    const overlay=document.getElementById('overlay'), title=document.getElementById('title'), desc=document.getElementById('desc'), startBtn=document.getElementById('startBtn');
+    let W=0,H=0,DPR=1, state='menu', last=0, score=0, wave=1, spawnLeft=0, leftToSpawn=5, shake=0;
+    const keys={}, bullets=[], enemies=[], particles=[];
+    const player={x:0,y:0,r:25,hp:3,speed:260,inv:0,fire:0,dir:0};
+    function resize(){ DPR=Math.min(devicePixelRatio||1,2); W=innerWidth; H=innerHeight; canvas.width=W*DPR; canvas.height=H*DPR; ctx.setTransform(DPR,0,0,DPR,0,0); if(!player.x){player.x=W/2;player.y=H/2;} }
+    addEventListener('resize',resize); resize();
+    function reset(){ score=0; wave=1; bullets.length=0; enemies.length=0; particles.length=0; player.x=W/2; player.y=H/2; player.hp=3; player.inv=0; player.fire=0; leftToSpawn=5; spawnLeft=.5; state='play'; overlay.classList.add('hidden'); updateHud(); }
+    function updateHud(){ document.getElementById('score').textContent=score; document.getElementById('wave').textContent=wave; document.getElementById('hp').textContent='♥'.repeat(player.hp)+'♡'.repeat(3-player.hp); }
+    startBtn.onclick=()=>{ if(state==='gameover'||state==='menu') reset(); else {state='play';overlay.classList.add('hidden');} };
+    document.getElementById('pauseBtn').onclick=()=>{ if(state==='play'){state='pause';title.innerHTML='Пауза';desc.textContent='Передохни — сигмы подождут.';startBtn.textContent='ПРОДОЛЖИТЬ';overlay.classList.remove('hidden');} else if(state==='pause'){state='play';overlay.classList.add('hidden');} };
+    addEventListener('keydown',e=>{ keys[e.key.toLowerCase()]=true; if(e.key==='Escape') document.getElementById('pauseBtn').click(); });
+    addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+    canvas.addEventListener('pointerdown',e=>{ if(state==='play'){const r=canvas.getBoundingClientRect(); player.dir=Math.atan2(e.clientY-r.top-player.y,e.clientX-r.left-player.x); shoot();} });
+    canvas.addEventListener('pointermove',e=>{ if(state==='play'&&e.pointerType==='mouse') {const r=canvas.getBoundingClientRect();player.dir=Math.atan2(e.clientY-r.top-player.y,e.clientX-r.left-player.x);} });
+
+    const stick=document.getElementById('stick'), knob=document.getElementById('knob'); let joy={x:0,y:0,id:null};
+    stick.addEventListener('pointerdown',e=>{joy.id=e.pointerId;stick.setPointerCapture(e.pointerId);joyMove(e);});
+    stick.addEventListener('pointermove',e=>{if(e.pointerId===joy.id)joyMove(e);});
+    stick.addEventListener('pointerup',()=>{joy.id=null;joy.x=joy.y=0;knob.style.transform='translate(0,0)';});
+    function joyMove(e){const r=stick.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;let dx=e.clientX-cx,dy=e.clientY-cy;const m=Math.hypot(dx,dy),lim=34;if(m>lim){dx=dx/m*lim;dy=dy/m*lim;}joy.x=dx/lim;joy.y=dy/lim;knob.style.transform=`translate(${dx}px,${dy}px)`;}
+    document.getElementById('shootBtn').addEventListener('pointerdown',e=>{e.preventDefault(); if(state==='play'){if(enemies.length){const target=enemies.reduce((a,b)=>Math.hypot(a.x-player.x,a.y-player.y)<Math.hypot(b.x-player.x,b.y-player.y)?a:b);player.dir=Math.atan2(target.y-player.y,target.x-player.x);}shoot();}});
+
+    function shoot(){if(player.fire>0)return; player.fire=.16; bullets.push({x:player.x+Math.cos(player.dir)*30,y:player.y+Math.sin(player.dir)*30,vx:Math.cos(player.dir)*560,vy:Math.sin(player.dir)*560,r:7}); }
+    function spawnEnemy(){ const edge=Math.floor(Math.random()*4), pad=40; let x,y; if(edge===0){x=-pad;y=Math.random()*H}else if(edge===1){x=W+pad;y=Math.random()*H}else if(edge===2){x=Math.random()*W;y=-pad}else{x=Math.random()*W;y=H+pad} enemies.push({x,y,r:19+Math.random()*8,hp:wave>=4&&Math.random()<.25?2:1,speed:45+wave*7+Math.random()*25,hit:0,rot:Math.random()*6}); }
+    function burst(x,y,c,n=12){for(let i=0;i<n;i++){const a=Math.random()*Math.PI*2,s=50+Math.random()*170;particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:.5+Math.random()*.45,c,r:2+Math.random()*4});}}
+    function gameOver(){state='gameover'; title.innerHTML='Сигмы победили';desc.innerHTML=`Счёт: <b>${score}</b><br>Достигнута волна ${wave}`;startBtn.textContent='ИГРАТЬ СНОВА';overlay.classList.remove('hidden');}
+
+    function update(dt){ if(state!=='play')return;
+      let dx=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0)+joy.x, dy=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0)+joy.y;
+      const ml=Math.hypot(dx,dy); if(ml>1){dx/=ml;dy/=ml;} player.x=Math.max(35,Math.min(W-35,player.x+dx*player.speed*dt)); player.y=Math.max(35,Math.min(H-35,player.y+dy*player.speed*dt));
+      if(keys[' ']||keys.enter)shoot(); player.fire-=dt; player.inv-=dt;
+      spawnLeft-=dt; if(leftToSpawn>0&&spawnLeft<=0&&enemies.length<5+wave*2){spawnEnemy();leftToSpawn--;spawnLeft=Math.max(.25,1.15-wave*.08)*(.65+Math.random()*(.8));}
+      if(leftToSpawn===0&&enemies.length===0&&spawnLeft<=0){wave++;leftToSpawn=4+wave;spawnLeft=1.8;burst(W/2,H/2,'#d9ff5b',30);updateHud();}
+      for(let i=bullets.length-1;i>=0;i--){let b=bullets[i];b.x+=b.vx*dt;b.y+=b.vy*dt;if(b.x<-20||b.x>W+20||b.y<-20||b.y>H+20)bullets.splice(i,1);}
+      for(let i=enemies.length-1;i>=0;i--){let e=enemies[i];const a=Math.atan2(player.y-e.y,player.x-e.x);e.x+=Math.cos(a)*e.speed*dt;e.y+=Math.sin(a)*e.speed*dt;e.rot+=dt*2;e.hit-=dt;
+        if(Math.hypot(player.x-e.x,player.y-e.y)<player.r+e.r&&player.inv<=0){player.hp--;player.inv=1.4;shake=12;burst(player.x,player.y,'#ff5f67',18);updateHud();if(player.hp<=0)gameOver();}
+        for(let j=bullets.length-1;j>=0;j--){let b=bullets[j];if(Math.hypot(e.x-b.x,e.y-b.y)<e.r+b.r){bullets.splice(j,1);e.hp--;e.hit=.12;burst(b.x,b.y,'#7fe9ff',7);if(e.hp<=0){enemies.splice(i,1);score+=100+wave*10;burst(e.x,e.y,'#ff5f67',18);updateHud();}break;}}
+      }
+      for(let i=particles.length-1;i>=0;i--){let p=particles[i];p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=.96;p.vy*=.96;p.life-=dt;if(p.life<=0)particles.splice(i,1);} shake*=.85;
+    }
+
+    function draw(){ctx.save();ctx.clearRect(0,0,W,H);ctx.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);
+      ctx.fillStyle='#bde8ff';ctx.fillRect(-20,-20,W+40,H+40);
+      ctx.globalAlpha=.38;ctx.fillStyle='#eaf9ff';for(let x=-30;x<W+30;x+=70)for(let y=-30;y<H+30;y+=70){ctx.beginPath();ctx.arc(x+(y/70%2)*35,y,18,0,7);ctx.fill();}ctx.globalAlpha=1;
+      for(const p of particles){ctx.globalAlpha=Math.min(1,p.life*2);ctx.fillStyle=p.c;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,7);ctx.fill();}ctx.globalAlpha=1;
+      for(const b of bullets){ctx.fillStyle='#fff8dc';ctx.strokeStyle='#162139';ctx.lineWidth=3;ctx.beginPath();ctx.arc(b.x,b.y,b.r,0,7);ctx.fill();ctx.stroke();}
+      for(const e of enemies){ctx.save();ctx.translate(e.x,e.y);ctx.rotate(e.rot);ctx.fillStyle=e.hit>0?'#ffffff':'#ff5f67';ctx.strokeStyle='#162139';ctx.lineWidth=4;ctx.beginPath();for(let i=0;i<8;i++){const a=i*Math.PI/4,r=i%2?e.r*.78:e.r;const x=Math.cos(a)*r,y=Math.sin(a)*r;i?ctx.lineTo(x,y):ctx.moveTo(x,y);}ctx.closePath();ctx.fill();ctx.stroke();ctx.rotate(-e.rot);ctx.fillStyle='#162139';ctx.font='900 12px Trebuchet MS';ctx.textAlign='center';ctx.fillText('SIGMA',0,4);ctx.restore();}
+      if(!(player.inv>0&&Math.floor(player.inv*12)%2===0)){ctx.save();ctx.translate(player.x,player.y);ctx.rotate(player.dir);ctx.fillStyle='#d9ff5b';ctx.strokeStyle='#162139';ctx.lineWidth=4;ctx.beginPath();ctx.roundRect(-24,-21,48,42,13);ctx.fill();ctx.stroke();ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(10,-8,7,0,7);ctx.fill();ctx.fillStyle='#162139';ctx.beginPath();ctx.arc(12,-8,3,0,7);ctx.fill();ctx.fillStyle='#ff5f67';ctx.beginPath();ctx.moveTo(20,0);ctx.lineTo(34,-7);ctx.lineTo(34,7);ctx.closePath();ctx.fill();ctx.restore();}
+      ctx.restore();
+    }
+    function loop(t){const dt=Math.min(.033,(t-last)/1000||0);last=t;update(dt);draw();requestAnimationFrame(loop);} requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
