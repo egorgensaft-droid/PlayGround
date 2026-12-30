@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Crush 3D</title>
+<style>
+*{box-sizing:border-box}html,body{width:100%;height:100%;margin:0;overflow:hidden;background:#090b10;font-family:Arial,Helvetica,sans-serif;color:#fff;user-select:none}
+canvas{display:block;width:100%;height:100%}
+#hud{position:fixed;inset:0;pointer-events:none}.top{position:absolute;top:20px;left:24px;right:24px;display:flex;justify-content:space-between;align-items:flex-start}
+.brand{font-weight:900;font-style:italic;font-size:24px;letter-spacing:-1px;text-transform:uppercase;text-shadow:0 3px 14px #000}.brand b{color:#ffb20c}
+.speed{min-width:180px;text-align:right}.speed strong{display:block;font-size:52px;line-height:.85;font-style:italic;text-shadow:0 4px 14px #000}.speed span{font-size:11px;color:#bdc5d2;letter-spacing:3px}
+.bar{position:absolute;bottom:25px;left:50%;transform:translateX(-50%);width:min(420px,58vw)}.bar label{display:flex;justify-content:space-between;font-size:11px;font-weight:800;letter-spacing:2px;margin-bottom:7px}.track{height:10px;background:#242936;border:2px solid #697180;transform:skewX(-15deg);overflow:hidden}.fill{height:100%;width:100%;background:linear-gradient(90deg,#ffcf26,#ff5a10);transition:width .15s}
+#score{position:absolute;top:88px;left:24px;font-size:12px;color:#aeb5c2;letter-spacing:2px}.#score{}
+#score b{display:block;color:#fff;font-size:27px;letter-spacing:0;margin-top:3px}
+#combo{position:absolute;right:24px;top:160px;text-align:right;font-size:13px;color:#ffbf18;font-weight:900}.comboBig{font-size:40px;line-height:1}
+#menu{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 60%,rgba(39,48,65,.25),rgba(5,6,9,.72));transition:.25s}.panel{text-align:center}.panel h1{font-size:clamp(48px,8vw,100px);line-height:.78;margin:0;text-transform:uppercase;font-style:italic;letter-spacing:-5px;text-shadow:0 12px 35px #000}.panel h1 span{display:block;color:#ffb10a}.panel p{margin:28px 0 22px;color:#bec5d0;letter-spacing:4px;font-size:12px}.panel button{pointer-events:auto;border:0;background:#ffb10a;color:#111;font-size:16px;font-weight:900;font-style:italic;padding:15px 34px;transform:skewX(-8deg);cursor:pointer;box-shadow:0 8px 25px rgba(255,177,10,.25)}.panel button:hover{background:#ffd43b}.hidden{opacity:0;pointer-events:none!important}
+#damage{position:fixed;inset:0;border:0 solid rgba(255,40,12,.8);pointer-events:none;transition:border-width .12s}
+.mobile{display:none;position:fixed;left:18px;right:18px;bottom:16px;justify-content:space-between;pointer-events:none}.mobile button{pointer-events:auto;width:62px;height:62px;border:2px solid rgba(255,255,255,.35);border-radius:50%;background:rgba(10,12,18,.55);color:#fff;font-size:22px}.mobile .right{display:flex;gap:10px}
+@media(max-width:700px){.top{top:12px;left:14px;right:14px}.brand{font-size:17px}.speed strong{font-size:38px}.speed{min-width:120px}#score{top:72px;left:14px}.bar{bottom:88px}.mobile{display:flex}.panel h1{letter-spacing:-3px}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud">
+  <div class="top"><div class="brand">CRUSH <b>3D</b></div><div class="speed"><strong id="speed">000</strong><span>КМ/Ч</span></div></div>
+  <div id="score">РАЗРУШЕНИЕ<b id="points">0</b></div>
+  <div id="combo"><div class="comboBig" id="comboNum">×1</div><span id="comboText">КОМБО</span></div>
+  <div class="bar"><label><span>ПРОЧНОСТЬ</span><span id="hpText">100%</span></label><div class="track"><div class="fill" id="hp"></div></div></div>
+</div>
+<div id="damage"></div>
+<div id="menu"><div class="panel"><h1>CRUSH <span>RACING</span></h1><p>АРКАДНЫЙ ДЕМО-ПОЛИГОН</p><button id="play">НАЧАТЬ ГОНКУ</button></div></div>
+<div class="mobile"><button id="left">◀</button><div class="right"><button id="brake">▼</button><button id="right">▶</button></div></div>
+<script>
+(()=>{
+const canvas=document.getElementById('c'),ctx=canvas.getContext('2d');
+let W,H,DPR,roadX=0,keys={},started=false,gameOver=false;
+let score=0,hp=100,speed=145,maxSpeed=230,distance=0,shake=0,combo=1,comboTimer=0;
+let player={x:0,y:0,angle:0};
+let enemies=[],particles=[],smoke=[];
+function resize(){DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=W*DPR;canvas.height=H*DPR;canvas.style.width=W+'px';canvas.style.height=H+'px';ctx.setTransform(DPR,0,0,DPR,0,0)}addEventListener('resize',resize);resize();
+function rnd(a,b){return a+Math.random()*(b-a)}
+function roadAt(z){return roadX+Math.sin((distance+z)*.0022)*W*.08}
+function spawnEnemy(){const z=rnd(1100,1800),lane=rnd(-1,1)*Math.min(W*.24,300);enemies.push({x:lane,z,dx:rnd(-25,25),color:['#e83b32','#f4b400','#32a7d5','#b84bc1'][Math.floor(rnd(0,4))],hp:3,hit:false,spin:0})}
+for(let i=0;i<7;i++)spawnEnemy();
+function rect(ax,ay,w,h,c,r=0){ctx.save();ctx.translate(ax,ay);ctx.rotate(r);ctx.fillStyle=c;ctx.fillRect(-w/2,-h/2,w,h);ctx.restore()}
+function poly(points,c){ctx.beginPath();ctx.moveTo(points[0][0],points[0][1]);for(let i=1;i<points.length;i++)ctx.lineTo(points[i][0],points[i][1]);ctx.closePath();ctx.fillStyle=c;ctx.fill()}
+function project(x,z){const horizon=H*.31,near=H*.72;let k=350/(z+350);let y=horizon+(near-horizon)*k;let roadCenter=W/2+roadAt(z)-W/2*(350/(z+350));return{x:W/2+(x-roadCenter)*k+roadCenter-roadAt(z)*.0,y,k}}
+function drawRoad(){const horizon=H*.31;let grad=ctx.createLinearGradient(0,horizon,0,H);grad.addColorStop(0,'#26303b');grad.addColorStop(.55,'#171a20');grad.addColorStop(1,'#0d1015');ctx.fillStyle=grad;ctx.fillRect(0,0,W,H);
+ // sky
+let sky=ctx.createLinearGradient(0,0,0,horizon);sky.addColorStop(0,'#4a5b6d');sky.addColorStop(1,'#a4a89d');ctx.fillStyle=sky;ctx.fillRect(0,0,W,horizon);
+ // sun haze
+ctx.fillStyle='rgba(255,218,150,.35)';ctx.beginPath();ctx.arc(W*.72,horizon*.68,70,0,7);ctx.fill();
+ // mountains
+poly([[0,horizon],[0,horizon*.72],[W*.14,horizon*.55],[W*.28,horizon*.82],[W*.42,horizon*.48],[W*.62,horizon*.78],[W*.78,horizon*.5],[W,horizon*.7],[W,horizon]],'#34414a');
+ // road strips
+ctx.fillStyle='#20252b';ctx.beginPath();ctx.moveTo(W/2-W*.015,horizon);ctx.lineTo(W/2-W*.42,H);ctx.lineTo(W/2+W*.42,H);ctx.lineTo(W/2+W*.015,horizon);ctx.fill();
+for(let z=0;z<2200;z+=90){let a=z-distance%90,b=a+15;if(b<0||a>2200)continue;let p1=project(-W*.38,a),p2=project(W*.38,a),p3=project(W*.38,b),p4=project(-W*.38,b);if(a>30){ctx.beginPath();ctx.moveTo(p1.x,p1.y);ctx.lineTo(p2.x,p2.y);ctx.lineTo(p3.x,p3.y);ctx.lineTo(p4.x,p4.y);ctx.closePath();ctx.fillStyle=(Math.floor((distance+a)/90)%2)?'#252a30':'#1d2126';ctx.fill()}}
+ // lane dashes
+for(let z=0;z<1800;z+=170){let za=z-distance%170;let p1=project(-W*.13,za),p2=project(W*.13,za);let p3=project(W*.13,za+60),p4=project(-W*.13,za+60);for(let lane of [-W*.125,W*.125]){let a=project(lane,za),b=project(lane,za+60);ctx.strokeStyle='rgba(255,255,255,.28)';ctx.lineWidth=Math.max(1,3*a.k);ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke()}}
+ // fences and chevrons
+for(let z=20;z<1700;z+=90){let za=z-distance%90;if(za<40)continue;for(let side of [-1,1]){let p=project(side*W*.43,za);let s=Math.max(.5,22*p.k);ctx.fillStyle='#9da4aa';ctx.fillRect(p.x-side*s*.15,p.y-s*.8,s*.25,s*.9);ctx.fillStyle=side*(Math.floor((distance+z)/90)%2)>0?'#ff9d13':'#efeee4';ctx.fillRect(p.x-side*s*.55,p.y-s*.75,s*.7,s*.18)}}
+}
+function drawCar(x,y,w,h,color,angle=0,enemy=false,damaged=false){ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.fillStyle='rgba(0,0,0,.38)';ctx.beginPath();ctx.ellipse(0,h*.18,w*.58,h*.18,0,0,7);ctx.fill();
+ // wheels
+ctx.fillStyle='#090b0e';for(let wx of [-w*.43,w*.43]){ctx.fillRect(wx-w*.13,-h*.12,w*.24,h*.62);ctx.fillStyle='#1a1d22';ctx.fillRect(wx-w*.09,-h*.05,w*.17,h*.48);ctx.fillStyle='#090b0e'}
+ // body
+ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(-w*.42,h*.34);ctx.lineTo(-w*.5,-h*.18);ctx.lineTo(-w*.32,-h*.43);ctx.lineTo(w*.32,-h*.43);ctx.lineTo(w*.5,-h*.18);ctx.lineTo(w*.42,h*.34);ctx.closePath();ctx.fill();
+ctx.fillStyle=enemy?'#121923':'#182331';poly([[-w*.27,-h*.28],[w*.27,-h*.28],[w*.34,-h*.05],[-w*.34,-h*.05]],ctx.fillStyle);
+ctx.fillStyle='rgba(255,255,255,.18)';ctx.fillRect(-w*.31,-h*.36,w*.62,h*.07);
+ctx.fillStyle='#ffcf2d';ctx.fillRect(-w*.38,h*.22,w*.15,h*.09);ctx.fillRect(w*.23,h*.22,w*.15,h*.09);
+ctx.fillStyle='#24100d';ctx.fillRect(-w*.35,h*.38,w*.14,h*.06);ctx.fillRect(w*.21,h*.38,w*.14,h*.06);
+if(damaged){ctx.fillStyle='#222';ctx.beginPath();ctx.arc(-w*.18,-h*.1,w*.12,0,7);ctx.fill();ctx.beginPath();ctx.arc(w*.25,h*.12,w*.09,0,7);ctx.fill()}ctx.restore()}
+function update(dt){if(!started||gameOver)return;let turn=(keys.ArrowLeft||keys.KeyA||keys.touchLeft?-1:0)+(keys.ArrowRight||keys.KeyD||keys.touchRight?1:0);player.angle+=((turn*.07)-player.angle)*.16;player.x+=turn*dt*.34*(speed/145);player.x=Math.max(-W*.36,Math.min(W*.36,player.x));let throttle=keys.ArrowDown||keys.KeyS||keys.touchBrake?.55:1;speed+=(throttle*168-speed)*dt*.8;distance+=speed*dt*2.2;if(comboTimer>0)comboTimer-=dt;else combo=1;
+roadX+=((keys.ArrowLeft||keys.KeyA?-12:0)+(keys.ArrowRight||keys.KeyD?12:0))*dt;
+for(let i=enemies.length-1;i>=0;i--){let e=enemies[i];e.z-=speed*dt*1.5;e.x+=e.dx*dt;if(e.hit)e.spin+=dt*4;if(e.z<80){enemies.splice(i,1);spawnEnemy();continue}let p=project(e.x+e.dx,e.z);if(e.z<20&&e.z>-90&&Math.abs(e.x-player.x)<65){hit(e);}}
+for(let i=particles.length-1;i>=0;i--){let p=particles[i];p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=380*dt;p.life-=dt;if(p.life<=0)particles.splice(i,1)}for(let i=smoke.length-1;i>=0;i--){let s=smoke[i];s.y-=35*dt;s.x+=s.vx*dt;s.life-=dt;if(s.life<=0)smoke.splice(i,1)}
+shake*=.88;document.getElementById('speed').textContent=String(Math.round(speed)).padStart(3,'0');document.getElementById('points').textContent=score.toLocaleString('ru-RU');document.getElementById('comboNum').textContent='×'+combo;document.getElementById('hp').style.width=hp+'%';document.getElementById('hpText').textContent=hp+'%';}
+function hit(e){if(e.hit)return;e.hit=true;e.hp--;score+=100*combo;combo=Math.min(5,combo+1);comboTimer=2.5;hp-=14;shake=12;document.getElementById('damage').style.borderWidth='10px';setTimeout(()=>document.getElementById('damage').style.borderWidth='0',100);for(let i=0;i<28;i++)particles.push({x:W/2+player.x,y:H*.72,vx:rnd(-260,260),vy:rnd(-220,80),life:rnd(.35,1),size:rnd(3,9),color:Math.random()<.5?'#ffbc18':'#30343b'});if(hp<=0){hp=0;gameOver=true;document.querySelector('.panel h1').innerHTML='ГОНКА <span>ЗАКОНЧЕНА</span>';document.querySelector('.panel p').textContent='ОЧКИ: '+score.toLocaleString('ru-RU');document.getElementById('play').textContent='ЕЩЁ РАЗ';document.getElementById('menu').classList.remove('hidden')}}
+function draw(){ctx.save();let sx=rnd(-shake,shake),sy=rnd(-shake,shake);ctx.translate(sx,sy);drawRoad();
+let sorted=[...enemies].sort((a,b)=>b.z-a.z);for(let e of sorted){if(e.z<20||e.z>2200)continue;let p=project(e.x,e.z);let s=Math.max(.15,p.k*1.15);let cw=82*s,ch=145*s;drawCar(p.x,p.y,cw,ch,e.color,e.hit?e.spin:0,true,e.hit)}
+// player shadow and car
+drawCar(W/2+player.x,H*.79,105,182,'#ef7d16',player.angle,false,hp<55);ctx.restore();
+for(let p of particles){ctx.globalAlpha=Math.max(0,p.life*1.5);ctx.fillStyle=p.color;ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.life*5);ctx.fillRect(-p.size/2,-p.size/2,p.size,p.size*1.5);ctx.restore()}ctx.globalAlpha=1;
+}
+let last=performance.now();function loop(now){let dt=Math.min(.033,(now-last)/1000);last=now;update(dt);draw();requestAnimationFrame(loop)}requestAnimationFrame(loop);
+addEventListener('keydown',e=>{keys[e.code]=true;if(['ArrowLeft','ArrowRight','ArrowDown','ArrowUp','Space'].includes(e.code))e.preventDefault()});addEventListener('keyup',e=>keys[e.code]=false);
+function bind(id,key){let el=document.getElementById(id);el.addEventListener('pointerdown',e=>{e.prevent();keys[key]=true});el.addEventListener('pointerup',()=>keys[key]=false);el.addEventListener('pointerleave',()=>keys[key]=false)}bind('left','touchLeft');bind('right','touchRight');bind('brake','touchBrake');
+document.getElementById('play').onclick=()=>{started=true;if(gameOver){score=0;hp=100;speed=145;gameOver=false;enemies=[];for(let i=0;i<7;i++)spawnEnemy();document.querySelector('.panel h1').innerHTML='CRUSH <span>RACING</span>';document.querySelector('.panel p').textContent='АРКАДНЫЙ ДЕМО-ПОЛИГОН';document.getElementById('play').textContent='НАЧАТЬ ГОНКУ'}document.getElementById('menu').classList.add('hidden')};
+})();
+</style>
+</body>
+</html>
