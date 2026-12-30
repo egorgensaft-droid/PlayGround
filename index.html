@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<title>VICE 2086</title>
+<style>
+*{box-sizing:border-box;touch-action:none;-webkit-user-select:none;user-select:none}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#071119;font-family:Impact,Arial Black,sans-serif}canvas{display:block;width:100vw;height:100vh}.ui{position:absolute;inset:0;pointer-events:none}.hud{position:absolute;top:max(12px,env(safe-area-inset-top));left:14px;color:white;text-shadow:2px 3px 0 #111}.brand{font-style:italic;font-size:clamp(25px,5.2vw,48px);letter-spacing:-2px;color:#ffea73}.brand em{color:#ff5fb5}.stats{display:flex;gap:10px;margin-top:4px;font-family:monospace;font-weight:bold;font-size:12px}.wanted{color:#fff}.wstar{color:#ff4968}.mission{position:absolute;right:12px;top:max(12px,env(safe-area-inset-top));width:min(280px,42vw);padding:10px 12px;border-left:4px solid #ffea73;background:linear-gradient(90deg,#071b29aa,#071b2900);color:white;font-family:Arial,sans-serif}.mission b{display:block;color:#ffea73;text-transform:uppercase;font-size:12px}.mission span{font-size:12px}.controls{position:absolute;inset:0}.stick{position:absolute;left:max(16px,env(safe-area-inset-left));bottom:max(18px,env(safe-area-inset-bottom));width:118px;height:118px;border:2px solid #ffffff55;border-radius:50%;background:#0b1a2660;pointer-events:auto}.stick:after{content:"";position:absolute;width:50px;height:50px;border-radius:50%;left:34px;top:34px;background:#ffffff45;border:1px solid #fff}.action{position:absolute;right:max(18px,env(safe-area-inset-right));bottom:max(20px,env(safe-area-inset-bottom));width:74px;height:74px;border-radius:50%;border:2px solid #fff8;background:#ff4d8aa8;color:white;font-family:Impact;font-size:16px;pointer-events:auto}.brake{right:max(105px,calc(env(safe-area-inset-right) + 105px));bottom:max(20px,env(safe-area-inset-bottom));width:58px;height:58px;background:#ffb832a8}.screen{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#06131be8,#102735e8);z-index:5;color:white;text-align:center}.screen.hidden{display:none}.panel{max-width:520px;padding:24px}.panel h1{margin:0;font-size:clamp(54px,14vw,110px);line-height:.78;font-style:italic;letter-spacing:-5px;text-shadow:5px 7px 0 #ef3e80}.panel h1 span{color:#ffe66d}.panel p{font-family:Arial,sans-serif;font-weight:bold;color:#cdd6dc}.panel button{border:0;border-radius:3px;padding:14px 34px;background:#ff4d8a;color:white;font-family:Impact;font-size:24px;box-shadow:5px 6px 0 #7e1d48}.money{color:#77e3ad}
+@media(max-width:700px){.mission{top:max(58px,calc(env(safe-area-inset-top) + 58px));right:8px;width:170px}.mission span{font-size:10px}.stick{width:104px;height:104px}.stick:after{left:27px;top:27px}.brand{font-size:28px}}
+</style></head>
+<body>
+<canvas id="c"></canvas>
+<div class="ui"><div class="hud"><div class="brand">VICE <em>2086</em></div><div class="stats"><span class="money" id="money">$250</span><span class="wanted">★ <span class="wstar" id="wanted">☆</span></span></div></div><div class="mission"><b id="mtitle">МИССИЯ</b><span id="mtxt">Садись в машину</span></div><div class="controls"><div class="stick" id="stick"></div><button class="action" id="action">E</button><button class="action brake" id="brake">STOP</button></div></div>
+<div class="screen" id="start"><div class="panel"><h1>VICE <span>2086</span></h1><p>НЕОНОВЫЙ ГОРОД ЖДЁТ Тебя</p><button id="play">ИГРАТЬ</button></div></div>
+<script>
+const canvas=document.getElementById('c'),ctx=canvas.getContext('2d');let W,H,DPR;
+function resize(){DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=W*DPR;canvas.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0)}addEventListener('resize',resize);resize();
+const world={w:2600,h:2600};let camera={x:1300,y:1300};let player={x:1250,y:1160,a:0,vx:0,vy:0,inCar:false,hp:100};
+let cars=[],ped=[],particles=[];let keys={},money=250,wanted=0,mission=0,missionCooldown=0,gameTime=0,over=false;
+function rand(a,b){return a+Math.random*(b-a)}
+for(let i=0;i<35;i++){let lane=[650,950,1650,1950][i%4];cars.push({x:i%2?rand(80,2500):lane,y:i%2?lane:rand(80,2500),a:i%2?0:Math.PI/2,v:rand(.4,1.4),ai:true,c:'#'+['ff4d8a','18b8c5','ffe66d','8c63ff','ecedef'][i%5],cop:i<3})}
+for(let i=0;i<45;i++)ped.push({x:rand(100,2500),y:rand(100,2500),a:rand(0,7),v:rand(.25,.7),c:'#'+['ffb38a','9fd3e8','a88c75','d7b6ff','ffc3d9'][i%5],panic:0});
+const blocks=[];for(let gx=240;gx<world.w;gx+=360)for(let gy=240;gy<world.h;gy+=360)blocks.push({x:gx,y:gy,w:210,h:210,c:'#182735'});
+let stick={x:0,y:0,active:false},carTrigger=false;
+const stickEl=document.getElementById('stick');stickEl.addEventListener('pointerdown',e=>{stick.active=true;stickEl.setPointerCapture(e.pointerId);moveStick(e)});stickEl.addEventListener('pointermove',moveStick);function moveStick(e){if(!stick.active)return;let r=stickEl.getBoundingRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;let dx=e.clientX-cx,dy=e.clientY-cy,l=Math.hypot(dx,dy)||1;stick.x=dx/l*Math.min(l,42)/42;stick.y=dy/l*Math.min(l,42)/42;stickEl.querySelector(':after');stickEl.style.setProperty('--dx',stick.x*28+'px');stickEl.style.setProperty('--dy',stick.y*28+'px');ctx};function endStick(){stick.active=false;stick.x=stick.y=0}stickEl.addEventListener('pointerup',endStick);stickEl.addEventListener('pointercancel',endStick);
+addEventListener('keydown',e=>keys[e.key.toLowerCase()]=true);addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+document.getElementById('action').addEventListener('pointerdown',action);document.getElementById('brake').addEventListener('pointerdown',()=>keys[' ']=true);document.getElementById('brake').addEventListener('pointerup',()=>keys[' ']=false);
+document.getElementById('play').addEventListener('click',()=>{document.getElementById('start').classList.add('hidden')});
+function action(){if(over)return;if(player.inCar){player.inCar=false;player.x+=Math.cos(player.a+Math.PI/2)*35;player.y+=Math.sin(player.a+Math.PI/2)*35;return}let best=null,bestd=55;for(let c of cars){let d=Math.hypot(c.x-player.x,c.y-player.y);if(d<bestd){best=c;bestd=d}}if(best){player.inCar=true;player.car=best}}
+const rect=(x,y,w,h)=>ctx.fillRect(x,y,w,h);
+function worldToScreen(x,y){return [x-camera.x+W/2,y-camera.y+H/2]}
+function update(dt){dt=Math.min(dt,.033);gameTime+=dt;if(!player.inCar){let dx=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0)+stick.x,dy=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0)+stick.y;if(dx||dy){let l=Math.hypot(dx,dy)||1;dx/=l;dy/=l;player.x+=dx*170*dt;player.y+=dy*170*dt;player.a=Math.atan2(dy,dx)} }else{let c=player.car,acc=(keys.w||keys.arrowup||stick.y<-.2?1:0)-(keys.s||keys.arrowdown||stick.y>.2?1:0)-(keys[' ']?1:0)*.4;if(acc)c.v+=acc*380*dt;c.v*=1-Math.pow(.35,dt);c.v=Math.max(-100,Math.min(240,c.v));let turn=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0)+stick.x;if(Math.abs(c.v)>4)c.a+=turn*2.1*dt*Math.sign(c.v);c.x+=Math.cos(c.a)*c.v*dt;c.y+=Math.sin(c.a)*c.v*dt;player.x=c.x;player.y=c.y;player.a=c.a;if(cop){}}
+ player.x=Math.max(35,Math.min(world.w-35,player.x));player.y=Math.max(35,Math.min(world.h-35,player.y));
+ for(let c of cars){if(c.ai&&c!==player.car){if(c.cop&&wanted){let dx=player.x-c.x,dy=player.y-c.y;c.a=Math.atan2(dy,dx)}else if(!c.cop){c.x+=Math.cos(c.a)*c.v*28*dt;c.y+=Math.sin(c.a)*c.v*28*dt;if(c.x<30||c.x>2570||c.y<30||c.y>2570)c.a+=Math.PI}if(Math.hypot(c.x-player.x,c.y-player.y)<28&&player.inCar){wanted=Math.max(wanted,2);player.hp-=25*dt}}}
+ for(let p of ped){p.x+=Math.cos(p.a)*p.v*25*dt;p.y+=Math.sin(p.a)*p.v*25*dt;if(p.panic>0)p.panic-=dt;if(Math.hypot(p.x-player.x,p.y-player.y)<45){p.a=Math.atan2(p.y-player.y,p.x-player.x);p.panic=2;if(player.inCar){wanted=Math.min(5,wanted+.002);money+=2}}}
+ if(wanted>0&&missionCooldown<=0){wanted=Math.max(0,wanted-dt*.015)} if(wanted>0.05)missionCooldown+=dt;else missionCooldown=0;
+ if(mission===0&&player.inCar){mission=1;document.getElementById('mtitle').textContent='МАРШРУТ';document.getElementById('mtxt').textContent='Доставь краденую машину в доки'}
+ if(mission===1&&Math.hypot(player.x-2200,player.y-2200)<130&&player.inCar){mission=2;money+=500;wanted=0;document.getElementById('money').textOf='';document.getElementById('mtitle').textContent='МИССИЯ ВЫПОЛНЕНА';document.getElementById('mtxt').textContent='Награда: $500'}
+ document.getElementById('money').textContent='$'+money;document.getElementById('wanted').textContent=['☆','★☆☆☆☆','★★☆☆☆','★★★☆☆','★★★★☆','★★★★★'][Math.round(wanted)]||'☆';camera.x+=(player.x-camera.x)*.12;camera.y+=(player.y-camera.y)*.12;
+}
+function draw(){ctx.fillStyle='#0d1a22';ctx.fillRect(0,0,W,H);ctx.save();ctx.translate(W/2-camera.x,H/2-camera.y);
+ ctx.fillStyle='#263b42';for(let y=0;y<world.h;y+=600)ctx.fillRect(0,y,world.w,600);ctx.fillStyle='#1d2d35';for(let x=0;x<world.w;x+=600)ctx.fillRect(x,0,600,world.h);
+ ctx.strokeStyle='#416070';ctx.lineWidth=2;ctx.setLineDash([20,18]);ctx.beginPath();for(let x=100;x<world.w;x+=300){ctx.moveTo(x,0);ctx.lineTo(x,world.h)}for(let y=100;y<world.h;y+=300){ctx.moveTo(0,y);ctx.lineTo(world.w,y)}ctx.stroke();ctx.setLineDash([]);
+ for(let b of blocks){ctx.fillStyle='#0b1116';ctx.fillRect(b.x+8,b.y+10,b.w,b.h);ctx.fillStyle=b.c;ctx.fillRect(b.x,b.y,b.w,b.h);ctx.fillStyle='#4a6874';ctx.fillRect(b.x+16,b.y+16,b.w-32,18);ctx.fillStyle='#ffb52e33';for(let i=0;i<5;i++)ctx.fillRect(b.x+25+i*34,b.y+55,18,45)}
+ ctx.fillStyle='#183646';ctx.beginPath();ctx.arc(2200,2200,130,0,7);ctx.fill();ctx.strokeStyle='#ffe66d';ctx.lineWidth=8;ctx.stroke();ctx.fillStyle='#ffe66d';ctx.font='bold 24px Arial';ctx.fillText('ДОК',2155,2208);
+ for(let c of cars){ctx.save();ctx.translate(c.x,c.y);ctx.rotate(c.a);ctx.fillStyle='#05080a';ctx.fillRect(-23,-14,46,28);ctx.fillStyle=c.c;ctx.fillRect(-20,-12,40,24);ctx.fillStyle='#8ed4e5';ctx.fillRect(-7,-10,16,20);ctx.fillStyle='#111';ctx.fillRect(-17,-15,10,4);ctx.fillRect(7,-15,10,4);ctx.fillRect(-17,11,10,4);ctx.fillRect(7,11,10,4);ctx.restore()}
+ for(let p of ped){ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.a);ctx.fillStyle=p.c;ctx.beginPath();ctx.arc(0,-5,6,0,7);ctx.fill();ctx.fillRect(-5,0,10,15);ctx.restore()}
+ if(!player.inCar){ctx.save();ctx.translate(player.x,player.y);ctx.rotate(player.a);ctx.fillStyle='#ffea73';ctx.beginPath();ctx.arc(0,-7,7,0,7);ctx.fill();ctx.fillStyle='#ff5fb5';ctx.fillRect(-7,0,14,20);ctx.restore()}
+ ctx.restore();
+ // speedometer
+ if(player.inCar){ctx.fillStyle='#ffffff';ctx.globalAlpha=.8;ctx.font='bold 18px monospace';ctx.fillText(Math.round(Math.abs(player.car.v)*.9)+' KM/H',W/2-35,H-38);ctx.globalAlpha=1}
+}
+function loop(t){let dt=last? (t-last)/1000:0;last=t;update(dt||0);draw();requestAnimationFrame(loop)}let last=0;requestAnimationFrame(loop);
+</script>
+<style>#start{--x:0}</style>
+</body></html>
